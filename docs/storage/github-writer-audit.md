@@ -1,5 +1,43 @@
 # Compound task writer audit (#79)
 
+Feature-worktree addition for #93: `ApplyBuiltinBoardTransferObserved` uses the
+existing configured create/entity update journal, one native carrier mutation
+for all selected positions, pure slot/member preflight, and a checkpoint-pinned
+operation for explicit writes. A virtual builtin uses the existing initial-create
+path; an existing builtin keeps its configuration and records one position delta.
+`TestBuiltinTransfer*` covers the complete input, retained settings, conflicts,
+replay and partial outcomes. This addition is not evidence of transfer CLI
+activation, whole-workspace compensation/resume, or the full #31/#68 audit.
+
+Further #93 execution wiring: `ExecuteGitHubDestination` saves a private original
+checkpoint/actual actor, publishes a passive source capsule before task writes,
+dispatches the existing native importer and tracked entity writers, re-observes
+completion mappings, and publishes a passive completion capsule. Source and
+completion capsules do not become active actions or undo authority. A failure
+stops with the original checkpoint/operation and native cause; no target write
+is automatically retried. `TestStoreTransferExecuteGitHubWholeWorkspaceAndNoDuplicateReplay`
+checks the real command dispatch and unchanged SQL bytes. Native evidence is
+currently partial allocation/listing-lag failure, not completed workspace proof.
+Explicit task adoption uses the native versioned whole-import command and pins
+the retained destination observation. Completion and inverse preserve adopted
+task fields/history; all-adopted imports journal only their bindings. Verified
+mapping observations use bulk collections plus one original-actor check, and
+workspace execution rechecks retained entities before auxiliary writes and final
+completion. CLI import/repeat/undo and whole-workspace adoption fixtures cover
+the public paths. Explicit checkpoint reconciliation and final native/integration
+acceptance remain unfinished (#94/#95).
+
+#94 transfer-only request recording now brackets each real gh mutation: persist
+its exact input hash before dispatch, then persist returned bytes' hash/native
+IDs before proceeding. This captures archive chunks/roots as well as task and
+configured-entity journal writes, without copying bodies or credentials. The
+immutable checkpoint and existing native logical receipts remain distinct from
+these local transport observations. Receipt failure stops the transfer with the
+original IO error; no automatic API retry or active-source authority is added.
+Ordinary CLI/HTTP/monitor writers keep their existing request path when this
+transfer context is absent. Explicit resume and final native acceptance remain
+unfinished; this addition does not close #94 or the full #31/#68 audit.
+
 This is the release-preparation audit of #65 at `95141ed`, after native import
 acceptance #78. It checks the existing compound task writers and their real
 CLI/HTTP/monitor entry points. The complete command/flag contract audit remains

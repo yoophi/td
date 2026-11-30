@@ -204,7 +204,7 @@ func validateImportExecutionPlan(ctx context.Context, plan *ImportPlan, items []
 			return err
 		}
 		for _, row := range plan.Rows {
-			if row.Action != "skip" && row.Owner != nil {
+			if row.Action != "skip" && row.Action != "adopt" && row.Owner != nil {
 				return fmt.Errorf("%s is owned by import %s in session %s; use its tracked command before resuming", row.TargetID, row.Owner.CommandID, row.Owner.SessionID)
 			}
 		}
@@ -248,6 +248,16 @@ func validateImportExecutionRows(scope *importExecutionScope, plan *ImportPlan) 
 			owned := row.intent != nil && row.intent.Owner != nil && *row.intent.Owner == scope.owner || row.capture != nil && row.capture.Owner != nil && *row.capture.Owner == scope.owner || row.Action == "skip" && row.Owner != nil && *row.Owner == scope.owner
 			if !owned && row.basis != basis {
 				return &ConflictError{ID: row.TargetID}
+			}
+		}
+		if original.Action == "adopt" {
+			if row.Action != "adopt" || row.TargetID != original.TargetID || original.Before == nil {
+				return fmt.Errorf("original task adoption decision changed")
+			}
+			for _, entry := range plan.snapshot.entries {
+				if fmt.Sprintf("gh-%d", entry.Issue.Number) == row.TargetID && !reflect.DeepEqual(entry.Comments, original.Before.Comments) {
+					return &ConflictError{ID: row.TargetID}
+				}
 			}
 		}
 		if original.Action != "skip" && row.Action == "skip" && (row.Owner == nil || *row.Owner != scope.owner) {

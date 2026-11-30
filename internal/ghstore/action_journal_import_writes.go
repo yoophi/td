@@ -38,11 +38,48 @@ func (c *Client) importCommand(ctx context.Context, input []ImportItem, force bo
 	if err != nil {
 		return nil, err
 	}
+	operation, _ := ctx.Value(importOperationKey{}).(string)
+	if operation != "" {
+		if root != nil && root.OperationID != operation {
+			return nil, fmt.Errorf("pending import %s belongs to operation %s, not %s; no write attempted", root.ID, root.OperationID, operation)
+		}
+		pinned, err := findPinnedImportCommand(plan.snapshot, items, force, operation, session, actor.Login)
+		if err != nil {
+			return nil, err
+		}
+		if pinned != nil && pinned.Phase == "applied" {
+			if err := c.verifyCompletedImport(ctx, pinned, plan.snapshot); err != nil {
+				return nil, err
+			}
+			plan.DryRun = false
+			return &ImportResult{Plan: plan, Skipped: len(plan.Rows)}, nil
+		}
+		if pinned != nil && root == nil {
+			return nil, fmt.Errorf("pinned import intent did not match original pending membership; no write attempted")
+		}
+	}
 	resumed := root != nil
 	if root == nil {
 		changes := false
+		adoptions := false
 		for _, row := range plan.Rows {
-			changes = changes || row.Action != "skip"
+			changes = changes || row.Action != "skip" && row.Action != "adopt"
+			adoptions = adoptions || row.Action == "adopt"
+		}
+		if !changes && adoptions {
+			completed, err := findCompletedAdoptionCommand(plan.snapshot, items, session, actor.Login)
+			if err != nil {
+				return nil, err
+			}
+			if completed != nil {
+				if err := c.verifyCompletedImport(ctx, completed, plan.snapshot); err != nil {
+					return nil, err
+				}
+				plan.DryRun = false
+				return &ImportResult{Plan: plan, Skipped: len(plan.Rows)}, nil
+			}
+			// Journal the original binding even when every task is retained.
+			changes = true
 		}
 		if !changes {
 			plan.DryRun = false
@@ -68,7 +105,10 @@ func (c *Client) importCommand(ctx context.Context, input []ImportItem, force bo
 		for used[fmt.Sprintf("gh-%d", carrier)] {
 			carrier++
 		}
-		a := ActionJournal{OperationID: "td-op-" + rand.Text(), SessionID: session, CarrierID: fmt.Sprintf("gh-%d", carrier), Action: "import", Phase: "prepared", ImportCommand: command}
+		if operation == "" {
+			operation = "td-op-" + rand.Text()
+		}
+		a := ActionJournal{OperationID: operation, SessionID: session, CarrierID: fmt.Sprintf("gh-%d", carrier), Action: "import", Phase: "prepared", ImportCommand: command}
 		if _, err := planActionJournalPublication(a); err != nil {
 			return nil, err
 		}
@@ -161,7 +201,7 @@ func (c *Client) observeImportCompletion(ctx context.Context, root *ActionJourna
 		return nil, err
 	}
 	for _, row := range plan.Rows {
-		if row.Action != "skip" {
+		if row.Action != "skip" && row.Action != "adopt" {
 			return nil, fmt.Errorf("import %s has unfinished source %s; observation does not replay missing effects", root.ID, row.SourceKey)
 		}
 	}

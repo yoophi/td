@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,19 +48,83 @@ func (c *Client) CreateBoard(ctx context.Context, name, expression, actor string
 	return c.createBoard(ctx, name, expression, actor, false)
 }
 
+// BoardCreateOptions creates custom board settings and memberships in one
+// journaled payload. Source position clocks are portable metadata; native
+// authors/server clocks are assigned by GitHub, not copied from the source.
+type BoardCreateOptions struct {
+	ViewMode  string
+	Positions []BoardPosition
+	// OperationID pins controller-owned creation; explicit IDs require tracking.
+	OperationID string
+}
+
+// ValidateBoardCreateOptions shares pure query/mode/membership validation with
+// transfer preparation. It performs no repository access or native allocation.
+func ValidateBoardCreateOptions(details BoardDetails) error { return details.validate() }
+
+func (c *Client) CreateBoardWithOptions(ctx context.Context, name, expression, actor string, options BoardCreateOptions) (*BoardRecord, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(name) == "" || strings.TrimSpace(actor) == "" {
+		return nil, &WorkflowInputError{Reason: "board creation requires a name and actual actor"}
+	}
+	operation, err := c.entityCreationOperation(options.OperationID, "td-board-op-", actor)
+	if err != nil {
+		return nil, err
+	}
+	mode := options.ViewMode
+	if mode == "" {
+		mode = "swimlanes"
+	}
+	positions := slices.Clone(options.Positions)
+	probe := BoardDetails{Version: 1, Query: expression, ViewMode: mode, Positions: positions}
+	if err := probe.validate(); err != nil {
+		return nil, &WorkflowInputError{Reason: err.Error()}
+	}
+	if err := c.validateBoardPositionTargets(ctx, positions); err != nil {
+		return nil, err
+	}
+
+	return c.createBoardConfigured(ctx, name, expression, actor, false, &boardConfigMutation{reason: "Transferred initial settings", apply: func(d *BoardDetails) error { d.ViewMode = mode; d.Positions = slices.Clone(positions); return nil }}, operation)
+}
+
+func (c *Client) validateBoardPositionTargets(ctx context.Context, positions []BoardPosition) error {
+	if len(positions) > 0 {
+		snapshot, err := c.ReadSnapshot(WithFreshSnapshot(ctx), false)
+		if err != nil {
+			return err
+		}
+		tasks := map[string]bool{}
+		for _, r := range snapshot.records {
+			if r.meta.EntityKind == "" || r.meta.EntityKind == "issue" {
+				tasks[r.ID] = true
+			}
+		}
+		for _, p := range positions {
+			if !tasks[p.IssueID] {
+				return &WorkflowInputError{Reason: fmt.Sprintf("board position target %s is not a task in this repository", p.IssueID)}
+			}
+		}
+	}
+	return nil
+}
+
 func (c *Client) createBoard(ctx context.Context, name, expression, actor string, builtin bool) (*BoardRecord, error) {
-	return c.createBoardConfigured(ctx, name, expression, actor, builtin, nil)
+	return c.createBoardConfigured(ctx, name, expression, actor, builtin, nil, "")
 }
 
 // Initial builtin settings belong to the creation payload and its existing
 // create journal. There is no intermediate empty carrier or second PATCH.
-func (c *Client) createBoardConfigured(ctx context.Context, name, expression, actor string, builtin bool, initial *boardConfigMutation) (result *BoardRecord, err error) {
+func (c *Client) createBoardConfigured(ctx context.Context, name, expression, actor string, builtin bool, initial *boardConfigMutation, operation string) (result *BoardRecord, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.TrimSpace(actor) == "" {
 		return nil, &WorkflowInputError{Reason: "board creation requires a name and actual actor"}
 	}
 	now := time.Now().UTC()
-	operation := "td-board-op-" + rand.Text()
+	if operation == "" {
+		operation = "td-board-op-" + rand.Text()
+	}
 	details := BoardDetails{Version: 1, Builtin: builtin, Query: expression, ViewMode: "swimlanes", History: []BoardEvent{{OperationID: operation, Action: "create", SessionID: actor, At: now}}}
 	if initial != nil {
 		if err := initial.apply(&details); err != nil {
@@ -182,7 +247,7 @@ func (c *Client) writeBoardObserved(ctx context.Context, observed *BoardRecord, 
 			return nil, workflowStateError("virtual board has no saved configuration; no write attempted")
 		}
 		// Use canonical defaults, never mutable public observation fields.
-		return c.createBoardConfigured(ctx, "All Issues", "", actor, true, mutation)
+		return c.createBoardConfigured(ctx, "All Issues", "", actor, true, mutation, "")
 	}
 	if original.repository != c.repo || original.revision == ([32]byte{}) || original.Number != observed.Number || original.Number <= 0 {
 		return nil, &WorkflowInputError{Reason: "board write requires a persisted observation from this repository"}
@@ -226,6 +291,12 @@ func (c *Client) writeBoardObserved(ctx context.Context, observed *BoardRecord, 
 	}
 	now := time.Now().UTC()
 	operation := "td-board-op-" + rand.Text()
+	if mutation != nil && mutation.operation != "" {
+		operation, err = c.entityCreationOperation(mutation.operation, "td-board-op-", actor)
+		if err != nil {
+			return nil, err
+		}
+	}
 	action := "update"
 	if mutation != nil {
 		action = mutation.action
@@ -254,7 +325,11 @@ func (c *Client) writeBoardObserved(ctx context.Context, observed *BoardRecord, 
 	if changes.Name != nil {
 		payload["title"] = name
 	}
-	journal, err := c.prepareEntityJournal(ctx, &original, actor, payload)
+	explicitOperation := ""
+	if mutation != nil {
+		explicitOperation = mutation.operation
+	}
+	journal, err := c.prepareEntityJournalWithOperation(ctx, &original, actor, payload, explicitOperation)
 	if err != nil {
 		return nil, err
 	}

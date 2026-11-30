@@ -2066,6 +2066,90 @@
       }
     },
     {
+      "command": "td store",
+      "owner": "#93",
+      "state": "pending",
+      "reason": "Explicit transfer execution and checkpoint/native acceptance remain incomplete.",
+      "evidence": [],
+      "flags": {
+        "help": "pending",
+        "json": "pending",
+        "refresh": "pending",
+        "work-dir": "pending"
+      }
+    },
+    {
+      "command": "td store transfer",
+      "owner": "#93",
+      "state": "partial",
+      "reason": "Both-direction previews, SQLite execution and GitHub execution with new task/note/board mappings are tested. GitHub requires a new checkpoint, publishes passive source/completion capsules and rechecks native receipts; source DB bytes and duplicate replay are checked. Explicit existing-task adoption is checked through its original tracked completion; import/repeat/undo and whole-workspace adoption fixtures retain existing native tasks. Checkpoint resume and final native/integration acceptance remain incomplete. Explicit --resume reads the frozen checkpoint and original progress, validates the actual existing execution actor, observes attempted auxiliary entity operations without target replay, and continues untouched stages. Private append-only phase receipts and unattempted/changed-baseline and phase-publication interruption boundaries are tested. Legacy missing-progress checkpoints explicitly stop rather than infer permission to replay. Final native/integration acceptance remains pending.",
+      "evidence": [
+        "TestStoreTransferInvalidModesAndBindingsDoNotInitialize",
+        "TestStoreTransferDryRunBothDirectionsWithReadOnlyGH",
+        "TestStoreTransferExecuteSQLiteCommitsAndRejectsFreshReplay",
+        "TestStoreTransferExecuteSQLiteReportsOutputFailureAfterCommit",
+        "TestStoreTransferExecuteGitHubWholeWorkspaceAndNoDuplicateReplay",
+        "TestGitHubJournalCLIImportAdoptionCompletionRepeatAndUndo",
+        "TestSQLiteImportRejectsExplicitGitHubAdoptionBeforeAnyTaskWrite",
+        "TestStoreTransferResumeAfterLostTaskOrNoteResponse",
+        "TestStoreTransferResumeBeforeFirstDispatchAndRefusesChangedBaseline",
+        "TestStoreTransferPhasePublicationFailureStopsAndResumesWithoutDuplicateArchive"
+      ],
+      "flags": {
+        "destination": "partial",
+        "destination-namespace": "partial",
+        "dry-run": "partial",
+        "execute": "partial",
+        "help": "pending",
+        "json": "partial",
+        "map": "pending",
+        "max-bytes": "pending",
+        "refresh": "pending",
+        "remote": "partial",
+        "source-namespace": "partial",
+        "to": "partial",
+        "work-dir": "pending",
+        "checkpoint": "partial",
+        "resume": "partial"
+      },
+      "flag_evidence": {
+        "dry-run": [
+          "TestStoreTransferDryRunBothDirectionsWithReadOnlyGH"
+        ],
+        "to": [
+          "TestStoreTransferDryRunBothDirectionsWithReadOnlyGH"
+        ],
+        "destination": [
+          "TestStoreTransferDryRunBothDirectionsWithReadOnlyGH"
+        ],
+        "source-namespace": [
+          "TestStoreTransferDryRunBothDirectionsWithReadOnlyGH"
+        ],
+        "destination-namespace": [
+          "TestStoreTransferDryRunBothDirectionsWithReadOnlyGH"
+        ],
+        "remote": [
+          "TestStoreTransferDryRunBothDirectionsWithReadOnlyGH"
+        ],
+        "json": [
+          "TestStoreTransferDryRunBothDirectionsWithReadOnlyGH"
+        ],
+        "execute": [
+          "TestStoreTransferExecuteSQLiteCommitsAndRejectsFreshReplay",
+          "TestStoreTransferExecuteSQLiteReportsOutputFailureAfterCommit"
+        ],
+        "checkpoint": [
+          "TestStoreTransferExecuteGitHubWholeWorkspaceAndNoDuplicateReplay"
+        ],
+        "resume": [
+          "TestStoreTransferExecuteGitHubWholeWorkspaceAndNoDuplicateReplay",
+          "TestStoreTransferResumeAfterLostTaskOrNoteResponse",
+          "TestStoreTransferResumeBeforeFirstDispatchAndRefusesChangedBaseline",
+          "TestStoreTransferPhasePublicationFailureStopsAndResumesWithoutDuplicateArchive"
+        ]
+      }
+    },
+    {
       "command": "td sync",
       "owner": "#30",
       "state": "pending",
